@@ -1,7 +1,7 @@
 """users (who logs in), schools (one per school user), students, password reset tokens."""
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -40,8 +40,29 @@ class User(Timestamped, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Comma-separated keys from PERMISSIONS, e.g. "settings".
     permissions: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # Activity newer than this shows as unread in the staff notifications.
+    notifications_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     school: Mapped["School | None"] = relationship(back_populates="user", uselist=False)
+
+
+class ActivityLog(Base):
+    """One row per change made through the portal (and sign-ins), shown to staff as notifications.
+    actor_email/actor_role are copied in so the entry still reads right if the user is later deleted."""
+
+    __tablename__ = "activity_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    actor_email: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    actor_role: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    action: Mapped[str] = mapped_column(String(50), index=True)
+    summary: Mapped[str] = mapped_column(Text)
+    target_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class AppSetting(Base):

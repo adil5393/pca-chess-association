@@ -1,5 +1,6 @@
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { X } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
 import type { SchoolStatus } from "@/lib/types";
 
 export function Field({
@@ -138,6 +139,31 @@ export function PageSkeleton() {
       </div>
       <SkeletonCards />
       <SkeletonTable />
+    </div>
+  );
+}
+
+/** Centered dialog. Closes on Esc, the X, or a click on the backdrop. */
+export function Modal({ title, eyebrow, onClose, children, wide }: {
+  title: ReactNode; eyebrow?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-dark-surface/70 p-4" role="dialog" aria-modal onClick={onClose}>
+      <div className={clsx("card flex max-h-[85vh] w-full flex-col", wide ? "max-w-2xl" : "max-w-md")} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4 border-b border-outline-subtle p-5">
+          <div className="min-w-0">
+            {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
+            <h2 className="font-headline text-headline-md">{title}</h2>
+          </div>
+          <button type="button" onClick={onClose} className="p-1 text-on-surface-variant hover:text-on-surface" aria-label="Close"><X size={18} /></button>
+        </div>
+        <div className="overflow-y-auto p-5">{children}</div>
+      </div>
     </div>
   );
 }

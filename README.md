@@ -75,6 +75,17 @@ schools; view and export), **Viewer** (read-only). The *Can change the player ca
 to any reviewer or viewer; admins always have it. Nobody can demote or deactivate themselves, and there is
 always at least one active admin.
 
+Admins can also create a staff account **with a password** instead of an email invite (or set a new password
+for an existing one later) and share it themselves. Staff change their own password on *Settings*.
+
+**Activity log and notifications.** Every change made through the portal is written to the `activity_log`
+table in the same transaction as the change: registrations, approvals and rejections, profile and player edits,
+staff and settings changes, password resets, and sign-ins (including failed ones). Staff see it under
+*Notifications*, filterable and searchable, with the full before/after in a dialog. The unread badge counts
+other people's changes since you last opened the page (sign-ins are listed but not counted). The same events,
+plus one line per write request, also go to the backend's stdout (`docker compose logs backend`); set
+`LOG_LEVEL=DEBUG` for more.
+
 **Player cap.** Set on the admin *Settings* page (stored in the `app_settings` table). Until someone saves
 it there, `MAX_PLAYERS_PER_SCHOOL` from `.env` is used.
 

@@ -1,14 +1,14 @@
 from datetime import date, datetime, timezone
 from io import BytesIO
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from .. import emailer, models, portal_settings, schemas
+from .. import activity, emailer, models, portal_settings, schemas
 from ..categories import CATEGORIES, age_category, birth_date_range
 from ..options import CLASS_BANDS
 from ..database import get_db
@@ -111,25 +111,33 @@ def _notify(db: Session, action: str, send, to: str, *args) -> None:
         raise HTTPException(502, f"Not {action}: the email to {to} couldn't be sent ({e}). Nothing was changed.")
 
 
-@router.post("/schools/{school_id}/approve", response_model=schemas.SchoolOut, dependencies=[Depends(require_reviewer)])
-def approve_school(school_id: int, db: Session = Depends(get_db)):
+@router.post("/schools/{school_id}/approve", response_model=schemas.SchoolOut)
+def approve_school(
+    school_id: int, request: Request, db: Session = Depends(get_db), me: models.User = Depends(require_reviewer)
+):
     school = _get_school(db, school_id)
+    was = school.status
     if not school.code:
         school.code = _next_school_code(db)
     school.status = models.STATUS_APPROVED
     school.rejection_reason = None
     school.reviewed_at = datetime.now(timezone.utc)
     db.flush()
+    activity.record(db, request, me, "school.approved", f"{me.email} approved {school.name} as {school.code}",
+                    ("school", school.id), {"previous_status": was, "school_code": school.code})
     _notify(db, "approved", emailer.school_approved, school.user.email, school.name, school.code)
     db.commit()
     return school
 
 
-@router.post("/schools/{school_id}/reject", response_model=schemas.SchoolOut, dependencies=[Depends(require_reviewer)])
+@router.post("/schools/{school_id}/reject", response_model=schemas.SchoolOut)
 def reject_school(
-    school_id: int, payload: schemas.RejectIn, db: Session = Depends(get_db)
+    school_id: int, payload: schemas.RejectIn, request: Request,
+    db: Session = Depends(get_db), me: models.User = Depends(require_reviewer),
 ):
     school = _get_school(db, school_id)
+    activity.record(db, request, me, "school.rejected", f"{me.email} rejected {school.name}",
+                    ("school", school.id), {"previous_status": school.status, "reason": payload.reason})
     school.status = models.STATUS_REJECTED
     school.rejection_reason = payload.reason
     school.reviewed_at = datetime.now(timezone.utc)
@@ -139,21 +147,31 @@ def reject_school(
     return school
 
 
-@router.put("/schools/{school_id}", response_model=schemas.SchoolOut, dependencies=[Depends(require_reviewer)])
-def edit_school(school_id: int, payload: schemas.SchoolFields, db: Session = Depends(get_db)):
+@router.put("/schools/{school_id}", response_model=schemas.SchoolOut)
+def edit_school(
+    school_id: int, payload: schemas.SchoolFields, request: Request,
+    db: Session = Depends(get_db), me: models.User = Depends(require_reviewer),
+):
     school = _get_school(db, school_id)
+    diff = activity.changes(school, payload.model_dump())
+    if diff:
+        activity.record(db, request, me, "school.edited", f"{me.email} edited the details of {school.name}", ("school", school.id), diff)
     for k, v in payload.model_dump().items():
         setattr(school, k, v)
     db.commit()
     return school
 
 
-@router.post("/schools/{school_id}/reset-password", dependencies=[Depends(require_admin)])
-def reset_school_password(school_id: int, db: Session = Depends(get_db)):
+@router.post("/schools/{school_id}/reset-password")
+def reset_school_password(
+    school_id: int, request: Request, db: Session = Depends(get_db), me: models.User = Depends(require_admin)
+):
     """No email flow yet: the admin resets it and reads the new password to the school."""
     school = _get_school(db, school_id)
     password = temporary_password()
     school.user.password_hash = hash_password(password)
+    activity.record(db, request, me, "auth.password_reset_by_admin",
+                    f"{me.email} generated a temporary password for {school.name}", ("school", school.id))
     db.commit()
     return {"email": school.user.email, "temporary_password": password}
 
@@ -184,11 +202,17 @@ def get_settings(db: Session = Depends(get_db)):
 @router.put("/settings")
 def update_settings(
     payload: schemas.PortalSettingsIn,
+    request: Request,
     db: Session = Depends(get_db),
     user: models.User = Depends(require_permission("settings")),
 ):
     """Lowering the cap never removes players: schools already over it just can't add more."""
+    old = portal_settings.max_players(db)
     portal_settings.set_value(db, portal_settings.MAX_PLAYERS, str(payload.max_players_per_school), user)
+    if old != payload.max_players_per_school:
+        activity.record(db, request, user, "settings.player_cap",
+                        f"{user.email} changed the player cap from {old} to {payload.max_players_per_school}",
+                        details={"max_players_per_school": [old, payload.max_players_per_school]})
     db.commit()
     return _settings_out(db)
 

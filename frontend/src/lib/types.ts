@@ -104,3 +104,18 @@ export interface AdminStats {
   students_by_gender: Record<string, number>;
   students_by_category: Record<string, number>;
 }
+
+export interface ActivityEntry {
+  id: number;
+  created_at: string;
+  actor_email: string | null;
+  actor_role: string | null;
+  action: string;
+  summary: string;
+  target_type: string | null;
+  target_id: number | null;
+  has_details: boolean;
+  unread: boolean;
+  details?: Record<string, unknown>;
+  ip?: string | null;
+}

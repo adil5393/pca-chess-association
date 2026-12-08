@@ -7,14 +7,14 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .. import emailer, models, schemas
+from .. import activity, emailer, models, schemas
 from ..config import settings
 from ..database import get_db
-from ..security import require_admin, user_permissions
+from ..security import hash_password, require_admin, user_permissions
 
 router = APIRouter(prefix="/api/admin/users", tags=["users"], dependencies=[Depends(require_admin)])
 
@@ -81,41 +81,70 @@ def list_staff(db: Session = Depends(get_db)):
 
 
 @router.post("", status_code=201)
-def create_staff(payload: schemas.StaffCreateIn, db: Session = Depends(get_db)):
+def create_staff(
+    payload: schemas.StaffCreateIn, request: Request,
+    db: Session = Depends(get_db), me: models.User = Depends(require_admin),
+):
     _check_role(payload.role)
     if db.scalar(select(models.User.id).where(func.lower(models.User.email) == payload.email)):
         raise HTTPException(409, "An account with this email already exists")
     user = models.User(
-        email=payload.email, password_hash=_UNSET, role=payload.role, permissions=_clean_permissions(payload.permissions)
+        email=payload.email,
+        password_hash=hash_password(payload.password) if payload.password else _UNSET,
+        role=payload.role,
+        permissions=_clean_permissions(payload.permissions),
     )
     db.add(user)
     db.flush()
-    link = _invite(db, user)
+    how = "with a password set by the admin" if payload.password else "by email invite"
+    activity.record(db, request, me, "staff.created", f"{me.email} added {user.email} as {user.role} ({how})",
+                    ("user", user.id), {"role": user.role, "permissions": user_permissions(user), "method": how})
+    link = None if payload.password else _invite(db, user)
     db.commit()
     return {"user": _out(user), "invite_link": link}
 
 
 @router.post("/{user_id}/invite")
-def resend_invite(user_id: int, db: Session = Depends(get_db)):
+def resend_invite(
+    user_id: int, request: Request, db: Session = Depends(get_db), me: models.User = Depends(require_admin)
+):
     """Sends a new set-password link. Also works as a password reset for staff."""
     user = _staff(db, user_id)
     if not user.is_active:
         raise HTTPException(400, "Reactivate this account first")
+    activity.record(db, request, me, "staff.invite_sent", f"{me.email} sent a set-password link to {user.email}", ("user", user.id))
     link = _invite(db, user)
     db.commit()
     return {"user": _out(user), "invite_link": link}
+
+
+@router.put("/{user_id}/password")
+def set_staff_password(
+    user_id: int, payload: schemas.StaffPasswordIn, request: Request,
+    db: Session = Depends(get_db), me: models.User = Depends(require_admin),
+):
+    """For when email isn't an option: the admin sets the password and shares it directly."""
+    user = _staff(db, user_id)
+    if user.id == me.id:
+        raise HTTPException(400, "Change your own password from your account instead")
+    user.password_hash = hash_password(payload.password)
+    activity.record(db, request, me, "staff.password_set", f"{me.email} set a new password for {user.email}", ("user", user.id))
+    db.commit()
+    return _out(user)
 
 
 @router.put("/{user_id}", response_model=schemas.StaffUserOut)
 def update_staff(
     user_id: int,
     payload: schemas.StaffUpdateIn,
+    request: Request,
     db: Session = Depends(get_db),
     me: models.User = Depends(require_admin),
 ):
     user = _staff(db, user_id)
     if user.id == me.id:
         raise HTTPException(400, "You can't change your own role or deactivate yourself")
+    before = {"role": user.role, "is_active": user.is_active, "permissions": user_permissions(user)}
     if payload.role is not None:
         _check_role(payload.role)
         user.role = payload.role
@@ -130,5 +159,11 @@ def update_staff(
     if not active_admins:
         db.rollback()
         raise HTTPException(400, "There must always be at least one active admin")
+    after = {"role": user.role, "is_active": user.is_active, "permissions": user_permissions(user)}
+    diff = {k: [before[k], after[k]] for k in before if before[k] != after[k]}
+    if diff:
+        what = ("deactivated" if diff.get("is_active") == [True, False] else "reactivated" if "is_active" in diff
+                else "changed the access of")
+        activity.record(db, request, me, "staff.updated", f"{me.email} {what} {user.email}", ("user", user.id), diff)
     db.commit()
     return _out(user)

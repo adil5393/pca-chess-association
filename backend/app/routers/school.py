@@ -2,11 +2,11 @@
 Every query is scoped to the logged-in school; ids from the URL are never trusted alone."""
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import models, photos, portal_settings, schemas
+from .. import activity, models, photos, portal_settings, schemas
 from ..config import settings
 from ..database import get_db
 from ..security import require_approved_school, require_school
@@ -25,6 +25,7 @@ def get_profile(school: models.School = Depends(require_school)):
 @router.put("/profile", response_model=schemas.SchoolOut)
 def update_profile(
     payload: schemas.SchoolFields,
+    request: Request,
     school: models.School = Depends(require_school),
     db: Session = Depends(get_db),
 ):
@@ -33,12 +34,18 @@ def update_profile(
         changed = {k for k in _LOCKED_AFTER_APPROVAL if data[k] != getattr(school, k)}
         if changed:
             raise HTTPException(400, "School name, board, affiliation number and tehsil can only be changed by the association")
+    diff = activity.changes(school, data)
     for k, v in data.items():
         setattr(school, k, v)
     # A rejected school that fixes its details goes back into the queue.
     if school.status == models.STATUS_REJECTED:
         school.status = models.STATUS_PENDING
         school.rejection_reason = None
+        activity.record(db, request, school.user, "school.resubmitted", f"{school.name} corrected its details and resubmitted",
+                        ("school", school.id), diff)
+    elif diff:
+        activity.record(db, request, school.user, "school.profile_updated", f"{school.name} updated its profile",
+                        ("school", school.id), diff)
     db.commit()
     return school
 
@@ -62,7 +69,9 @@ def get_student(student_id: int, school: models.School = Depends(require_school)
     return _own_student(db, school, student_id)
 
 
-def _create_students(db: Session, school: models.School, players: list[schemas.StudentFields], consent: bool):
+def _create_students(
+    db: Session, request: Request, school: models.School, players: list[schemas.StudentFields], consent: bool
+):
     """Adds players all-or-nothing, within the school's player cap."""
     if not consent:
         raise HTTPException(400, "Please confirm the date of birth and guardian consent")
@@ -84,6 +93,11 @@ def _create_students(db: Session, school: models.School, players: list[schemas.S
     db.flush()
     for s in students:
         s.reg_no = f"PCA-{settings.season_year % 100:02d}-{s.id:05d}"
+    summary = (f"{school.name} added {students[0].full_name} ({students[0].reg_no})" if len(students) == 1
+               else f"{school.name} added {len(students)} players")
+    activity.record(db, request, school.user, "player.added", summary, ("school", school.id),
+                    {"players": [f"{s.reg_no} {s.full_name} ({s.gender}, {s.date_of_birth})" for s in students],
+                     "total_now": have + len(students), "cap": cap})
     db.commit()
     return students
 
@@ -91,31 +105,39 @@ def _create_students(db: Session, school: models.School, players: list[schemas.S
 @router.post("/students", response_model=schemas.StudentOut, status_code=201)
 def add_student(
     payload: schemas.StudentIn,
+    request: Request,
     school: models.School = Depends(require_approved_school),
     db: Session = Depends(get_db),
 ):
     fields = schemas.StudentFields(**payload.model_dump(exclude={"consent"}))
-    return _create_students(db, school, [fields], payload.consent)[0]
+    return _create_students(db, request, school, [fields], payload.consent)[0]
 
 
 @router.post("/students/bulk", response_model=list[schemas.StudentOut], status_code=201)
 def add_students(
     payload: schemas.StudentBulkIn,
+    request: Request,
     school: models.School = Depends(require_approved_school),
     db: Session = Depends(get_db),
 ):
-    return _create_students(db, school, payload.players, payload.consent)
+    return _create_students(db, request, school, payload.players, payload.consent)
 
 
 @router.put("/students/{student_id}", response_model=schemas.StudentOut)
 def update_student(
     student_id: int,
     payload: schemas.StudentIn,
+    request: Request,
     school: models.School = Depends(require_approved_school),
     db: Session = Depends(get_db),
 ):
     student = _own_student(db, school, student_id)
-    for k, v in payload.model_dump(exclude={"consent"}).items():
+    data = payload.model_dump(exclude={"consent"})
+    diff = activity.changes(student, data)
+    if diff:
+        activity.record(db, request, school.user, "player.updated", f"{school.name} edited {student.full_name} ({student.reg_no})",
+                        ("player", student.id), diff)
+    for k, v in data.items():
         setattr(student, k, v)
     if payload.consent and not student.consent_at:
         student.consent_at = datetime.now(timezone.utc)
@@ -126,10 +148,14 @@ def update_student(
 @router.delete("/students/{student_id}", status_code=204)
 def delete_student(
     student_id: int,
+    request: Request,
     school: models.School = Depends(require_approved_school),
     db: Session = Depends(get_db),
 ):
     student = _own_student(db, school, student_id)
+    activity.record(db, request, school.user, "player.removed", f"{school.name} removed {student.full_name} ({student.reg_no})",
+                    ("player", student.id),
+                    {"player": f"{student.reg_no} {student.full_name} ({student.gender}, {student.date_of_birth})"})
     old = student.photo_filename
     db.delete(student)
     db.commit()
@@ -139,6 +165,7 @@ def delete_student(
 @router.put("/students/{student_id}/photo", response_model=schemas.StudentOut)
 async def upload_photo(
     student_id: int,
+    request: Request,
     file: UploadFile = File(...),
     school: models.School = Depends(require_approved_school),
     db: Session = Depends(get_db),
@@ -148,6 +175,8 @@ async def upload_photo(
     new_name = photos.save(student.id, data)
     old = student.photo_filename
     student.photo_filename = new_name
+    activity.record(db, request, school.user, "player.photo", f"{school.name} {'replaced' if old else 'uploaded'} the photo of {student.full_name}",
+                    ("player", student.id))
     db.commit()
     photos.delete(old)
     return student

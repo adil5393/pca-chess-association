@@ -182,6 +182,8 @@ class StaffCreateIn(BaseModel):
     email: str = Field(min_length=3, max_length=200)
     role: str
     permissions: list[str] = []
+    # Set it now and share it yourself; leave empty to email a set-password link instead.
+    password: str | None = Field(default=None, min_length=8, max_length=128)
 
     @field_validator("email")
     @classmethod
@@ -196,6 +198,10 @@ class StaffUpdateIn(BaseModel):
     role: str | None = None
     is_active: bool | None = None
     permissions: list[str] | None = None
+
+
+class StaffPasswordIn(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
 
 
 class PortalSettingsIn(BaseModel):

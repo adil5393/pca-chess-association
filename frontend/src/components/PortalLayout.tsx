@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { LayoutDashboard, Users, UserPlus, Building2, ClipboardCheck, ShieldCheck, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, UserPlus, Building2, ClipboardCheck, ShieldCheck, SlidersHorizontal, Bell, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -19,10 +19,22 @@ export function PortalLayout({ variant }: { variant: "school" | "admin" }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [pending, setPending] = useState<number>();
+  const [unread, setUnread] = useState<number>();
   const isAdmin = variant === "admin";
 
   useEffect(() => {
     if (isAdmin) api.get<AdminStats>("/admin/stats").then((r) => setPending(r.data.schools.pending));
+  }, [isAdmin, location.pathname]);
+
+  // Unread notifications: on every page change, every minute, and cleared when the page is opened.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const check = () => api.get<{ unread: number }>("/admin/activity/unread").then((r) => setUnread(r.data.unread)).catch(() => {});
+    check();
+    const t = setInterval(check, 60_000);
+    const seen = () => setUnread(0);
+    window.addEventListener("pca:notifications-seen", seen);
+    return () => { clearInterval(t); window.removeEventListener("pca:notifications-seen", seen); };
   }, [isAdmin, location.pathname]);
 
   const school = me?.school;
@@ -30,6 +42,7 @@ export function PortalLayout({ variant }: { variant: "school" | "admin" }) {
   const nav: NavItem[] = isAdmin
     ? [
         { to: "/admin", label: "Overview", short: "Overview", icon: LayoutDashboard, end: true },
+        { to: "/admin/notifications", label: "Notifications", short: "Alerts", icon: Bell, badge: unread },
         { to: "/admin/approvals", label: "Approvals queue", short: "Approvals", icon: ClipboardCheck, badge: pending },
         { to: "/admin/schools", label: "Schools directory", short: "Schools", icon: Building2 },
         { to: "/admin/players", label: "All players", short: "Players", icon: Users },

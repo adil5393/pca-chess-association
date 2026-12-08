@@ -62,6 +62,49 @@ export default function AdminSettings() {
           </p>
         )}
       </form>
+      <ChangeOwnPassword />
     </>
+  );
+}
+
+function ChangeOwnPassword() {
+  const { me } = useAuth();
+  const [pw, setPw] = useState({ current_password: "", new_password: "", confirm: "" });
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (pw.new_password !== pw.confirm) return toast.error("New passwords do not match");
+    setBusy(true);
+    try {
+      await api.post("/auth/change-password", { current_password: pw.current_password, new_password: pw.new_password });
+      toast.success("Password changed");
+      setPw({ current_password: "", new_password: "", confirm: "" });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="card flex max-w-2xl flex-col gap-4 p-5 md:p-6">
+      <div>
+        <h2 className="font-headline text-headline-md">Your password</h2>
+        <p className="font-mono text-label-sm text-on-surface-variant">{me?.email}</p>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Field label="Current password">
+          <input className="input" type="password" required autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} />
+        </Field>
+        <Field label="New password" hint="Minimum 8 characters">
+          <input className="input" type="password" required minLength={8} autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} />
+        </Field>
+        <Field label="Confirm new password">
+          <input className="input" type="password" required autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
+        </Field>
+      </div>
+      <button className="btn-secondary self-start" disabled={busy}>{busy ? "Saving…" : "Change password"}</button>
+    </form>
   );
 }
