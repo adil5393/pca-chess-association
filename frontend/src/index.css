@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Component classes mirror the Stitch export's repeated class lists. */
+@layer components {
+  .input {
+    @apply w-full rounded-sm border border-outline-subtle bg-surface px-3.5 py-2.5 text-body-md text-on-surface
+      placeholder:text-on-surface-variant/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary
+      disabled:bg-surface-container disabled:text-on-surface-variant;
+  }
+  .input-mono { @apply input font-mono; }
+  .field-label { @apply font-body text-label-lg text-on-surface; }
+  .eyebrow { @apply font-mono text-label-sm uppercase text-on-surface-variant; }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded border px-5 py-2.5 font-body text-label-lg
+      transition-colors duration-state-change disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary { @apply btn border-secondary bg-secondary text-on-secondary hover:border-primary hover:bg-primary; }
+  .btn-green { @apply btn border-primary bg-primary text-on-primary hover:border-secondary hover:bg-secondary; }
+  .btn-secondary { @apply btn border-outline-subtle bg-surface text-on-surface hover:border-outline hover:bg-surface-container; }
+  .btn-danger { @apply btn border-error bg-surface text-error hover:bg-surface-container; }
+  .btn-danger-solid { @apply btn border-error bg-error text-on-error hover:opacity-90; }
+  .link { @apply font-body text-label-lg text-primary hover:underline; }
+
+  .card { @apply rounded border border-outline-subtle bg-surface; }
+  .panel-head { @apply flex items-center justify-between gap-3 border-b border-outline-subtle bg-surface-container px-5 py-4; }
+
+  .table-std { @apply w-full border-collapse text-left; }
+  .table-std thead { @apply border-b border-outline-subtle bg-surface-container; }
+  .table-std th { @apply px-4 py-3 font-mono text-label-sm uppercase text-on-surface-variant; }
+  .table-std td { @apply px-4 py-3; }
+  .table-std tbody { @apply divide-y divide-outline-subtle; }
+  .table-std tbody tr:nth-child(even) { @apply bg-surface-container; }
+  .table-std tbody tr:nth-child(odd) { @apply bg-surface; }
+
+  .skeleton { @apply animate-pulse rounded-sm bg-surface-container; }
+}
+
+@layer utilities {
+  .board-grid-faint {
+    background-image: linear-gradient(to right, rgba(176, 141, 87, 0.14) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(176, 141, 87, 0.14) 1px, transparent 1px);
+    background-size: 12.5% 12.5%;
+  }
+}
