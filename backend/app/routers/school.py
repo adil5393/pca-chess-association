@@ -3,7 +3,7 @@ Every query is scoped to the logged-in school; ids from the URL are never truste
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import models, photos, schemas
@@ -62,24 +62,49 @@ def get_student(student_id: int, school: models.School = Depends(require_school)
     return _own_student(db, school, student_id)
 
 
+def _create_students(db: Session, school: models.School, players: list[schemas.StudentFields], consent: bool):
+    """Adds players all-or-nothing, within the school's player cap."""
+    if not consent:
+        raise HTTPException(400, "Please confirm the date of birth and guardian consent")
+    # Lock the school row so two tabs adding at once can't both slip under the cap.
+    db.execute(select(models.School.id).where(models.School.id == school.id).with_for_update())
+    have = db.scalar(select(func.count(models.Student.id)).where(models.Student.school_id == school.id)) or 0
+    cap = settings.max_players_per_school
+    if have + len(players) > cap:
+        left = max(cap - have, 0)
+        raise HTTPException(
+            400,
+            f"Each school can register up to {cap} players. You have {have}, so you can add "
+            + (f"{left} more." if left else "no more.")
+            + " Contact the association if you need more places.",
+        )
+    now = datetime.now(timezone.utc)
+    students = [models.Student(school_id=school.id, consent_at=now, **p.model_dump()) for p in players]
+    db.add_all(students)
+    db.flush()
+    for s in students:
+        s.reg_no = f"PCA-{settings.season_year % 100:02d}-{s.id:05d}"
+    db.commit()
+    return students
+
+
 @router.post("/students", response_model=schemas.StudentOut, status_code=201)
 def add_student(
     payload: schemas.StudentIn,
     school: models.School = Depends(require_approved_school),
     db: Session = Depends(get_db),
 ):
-    if not payload.consent:
-        raise HTTPException(400, "Please confirm the date of birth and guardian consent")
-    student = models.Student(
-        school_id=school.id,
-        consent_at=datetime.now(timezone.utc),
-        **payload.model_dump(exclude={"consent"}),
-    )
-    db.add(student)
-    db.flush()
-    student.reg_no = f"PCA-{settings.season_year % 100:02d}-{student.id:05d}"
-    db.commit()
-    return student
+    fields = schemas.StudentFields(**payload.model_dump(exclude={"consent"}))
+    return _create_students(db, school, [fields], payload.consent)[0]
+
+
+@router.post("/students/bulk", response_model=list[schemas.StudentOut], status_code=201)
+def add_students(
+    payload: schemas.StudentBulkIn,
+    school: models.School = Depends(require_approved_school),
+    db: Session = Depends(get_db),
+):
+    return _create_students(db, school, payload.players, payload.consent)
 
 
 @router.put("/students/{student_id}", response_model=schemas.StudentOut)

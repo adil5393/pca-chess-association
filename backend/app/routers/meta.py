@@ -28,6 +28,7 @@ def meta():
         "categories": CATEGORIES,
         "season_year": settings.season_year,
         "office_email": settings.office_email,
+        "max_players": settings.max_players_per_school,
     }
 
 

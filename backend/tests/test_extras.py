@@ -134,3 +134,32 @@ def test_approval_rolls_back_when_email_fails(client, monkeypatch):
     detail = admin.get(f"/api/admin/schools/{sid}").json()
     school = detail.get("school", detail)
     assert school["status"] == "pending" and school["code"] is None
+
+
+def test_bulk_add_and_player_cap(client, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "max_players_per_school", 3)
+    _approved_school(client)
+    two = {"players": [STUDENT, {**STUDENT, "full_name": "Second Player"}], "consent": True}
+
+    assert client.post("/api/school/students/bulk", json={**two, "consent": False}).status_code == 400
+    r = client.post("/api/school/students/bulk", json=two)
+    assert r.status_code == 201 and len(r.json()) == 2 and all(p["reg_no"] for p in r.json())
+
+    # 2 + 2 > 3: nothing is added, and the message says how many places are left.
+    r = client.post("/api/school/students/bulk", json=two)
+    assert r.status_code == 400 and "add 1 more" in r.json()["detail"]
+    assert len(client.get("/api/school/students").json()) == 2
+
+    assert client.post("/api/school/students", json={**STUDENT, "consent": True}).status_code == 201
+    r = client.post("/api/school/students", json={**STUDENT, "consent": True})
+    assert r.status_code == 400 and "no more" in r.json()["detail"]
+    assert client.get("/api/meta").json()["max_players"] == 3
+
+
+def test_bulk_add_reports_the_bad_row(client):
+    _approved_school(client)
+    bad = {"players": [STUDENT, {**STUDENT, "gender": "X"}], "consent": True}
+    r = client.post("/api/school/students/bulk", json=bad)
+    assert r.status_code == 422 and r.json()["detail"][0]["loc"][:3] == ["body", "players", 1]
+    assert client.get("/api/school/students").json() == []

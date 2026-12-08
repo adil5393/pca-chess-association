@@ -72,6 +72,7 @@ export interface Meta {
   categories: string[];
   season_year: number;
   office_email: string;
+  max_players: number;
 }
 
 export interface AdminStats {

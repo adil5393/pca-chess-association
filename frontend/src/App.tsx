@@ -9,6 +9,7 @@ import Registered from "@/pages/auth/Registered";
 import ResetPassword from "@/pages/auth/ResetPassword";
 import SchoolDashboard from "@/pages/school/Dashboard";
 import SchoolPlayers from "@/pages/school/Players";
+import AddPlayers from "@/pages/school/AddPlayers";
 import PlayerForm from "@/pages/school/PlayerForm";
 import SchoolProfile from "@/pages/school/Profile";
 import AdminOverview from "@/pages/admin/Overview";
@@ -36,7 +37,7 @@ export default function App() {
         <Route element={<PortalLayout variant="school" />}>
           <Route path="/school" element={<SchoolDashboard />} />
           <Route path="/school/players" element={<SchoolPlayers />} />
-          <Route path="/school/players/new" element={<PlayerForm />} />
+          <Route path="/school/players/new" element={<AddPlayers />} />
           <Route path="/school/players/:id" element={<PlayerForm />} />
           <Route path="/school/profile" element={<SchoolProfile />} />
         </Route>

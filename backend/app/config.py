@@ -22,6 +22,8 @@ class Settings:
     admin_password: str = os.environ.get("ADMIN_PASSWORD", "")
     # Season year that age categories are computed against (age on 1 January).
     season_year: int = int(os.environ.get("SEASON_YEAR", str(date.today().year)))
+    # How many players one school may register.
+    max_players_per_school: int = int(os.environ.get("MAX_PLAYERS_PER_SCHOOL", "20"))
     # Off by default: migrations are run by hand with `alembic upgrade head`.
     run_migrations_on_startup: bool = os.environ.get("RUN_MIGRATIONS", "false").lower() == "true"
 

@@ -130,6 +130,11 @@ class StudentIn(StudentFields):
     consent: bool = False
 
 
+class StudentBulkIn(BaseModel):
+    players: list[StudentFields] = Field(min_length=1, max_length=100)
+    consent: bool = False
+
+
 class StudentOut(StudentFields):
     model_config = ConfigDict(from_attributes=True)
     id: int

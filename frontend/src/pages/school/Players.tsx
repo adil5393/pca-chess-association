@@ -38,11 +38,11 @@ export default function SchoolPlayers() {
     }
   }
 
-  const addBtn = approved && <Link to="/school/players/new" className="btn-primary"><UserPlus size={18} strokeWidth={1.5} />Add player</Link>;
+  const addBtn = approved && <Link to="/school/players/new" className="btn-primary"><UserPlus size={18} strokeWidth={1.5} />Add players</Link>;
 
   return (
     <>
-      <PageHeader eyebrow={`Registered squad · ${pad2(students?.length)} players`} title="Players list" actions={addBtn} />
+      <PageHeader eyebrow={`Registered squad · ${pad2(students?.length)}${meta ? ` of ${meta.max_players}` : ""} players`} title="Players list" actions={addBtn} />
       {!students ? <SkeletonTable /> : students.length === 0 ? (
         <EmptyState square="e2" kicker="Opening move" title="No players yet. Your first move: add a player." action={addBtn}>
           {approved

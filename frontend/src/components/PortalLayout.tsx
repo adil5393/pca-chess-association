@@ -35,7 +35,7 @@ export function PortalLayout({ variant }: { variant: "school" | "admin" }) {
     : [
         { to: "/school", label: "Dashboard", short: "Dashboard", icon: LayoutDashboard, end: true },
         { to: "/school/players", label: "Players list", short: "Players", icon: Users, end: true },
-        ...(approved ? [{ to: "/school/players/new", label: "Add player", short: "Add player", icon: UserPlus }] : []),
+        ...(approved ? [{ to: "/school/players/new", label: "Add players", short: "Add", icon: UserPlus }] : []),
         { to: "/school/profile", label: "School profile", short: "Profile", icon: Building2 },
       ];
 
