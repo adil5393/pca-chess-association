@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import models
+from .. import models, portal_settings
 from ..categories import CATEGORIES
 from ..config import settings
 from ..database import get_db
@@ -17,7 +17,7 @@ def health():
 
 
 @router.get("/meta")
-def meta():
+def meta(db: Session = Depends(get_db)):
     """Dropdown values and public settings for the frontend, so they live in one place."""
     return {
         "boards": BOARDS,
@@ -28,7 +28,7 @@ def meta():
         "categories": CATEGORIES,
         "season_year": settings.season_year,
         "office_email": settings.office_email,
-        "max_players": settings.max_players_per_school,
+        "max_players": portal_settings.max_players(db),
     }
 
 

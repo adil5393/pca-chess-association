@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
+import { can, useAuth } from "@/lib/auth";
 import type { School } from "@/lib/types";
 
 /** Approve / reject-with-reason controls used on the approvals queue and the school page. */
 export function ReviewActions({ school, onDone, compact }: { school: School; onDone: () => void; compact?: boolean }) {
+  const { me } = useAuth();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+
+  if (!can(me, "review")) {
+    return <p className="font-mono text-label-sm uppercase text-on-surface-variant">View only · approvals need a reviewer or admin</p>;
+  }
 
   async function act(path: "approve" | "reject") {
     setBusy(true);

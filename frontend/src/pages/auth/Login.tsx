@@ -25,7 +25,7 @@ export default function Login() {
       const { data } = await api.post<Me>("/auth/login", { email, password });
       setMe(data);
       const from = (location.state as { from?: string } | null)?.from;
-      navigate(from && from.startsWith(data.role === "admin" ? "/admin" : "/school") ? from : homeFor(data));
+      navigate(from && from.startsWith(homeFor(data)) ? from : homeFor(data));
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {

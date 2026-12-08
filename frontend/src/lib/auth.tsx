@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
-import type { Me } from "./types";
+import { STAFF_ROLES, type Me, type StaffRole } from "./types";
 
 interface AuthState {
   me: Me | null;
@@ -44,7 +44,19 @@ export function useAuth() {
   return ctx;
 }
 
+export function isStaff(me: Me | null): boolean {
+  return !!me && STAFF_ROLES.includes(me.role as StaffRole);
+}
+
+/** review: approve/reject/edit schools. manage: staff accounts and school password resets.
+ *  settings: change the player cap (admins, or staff granted the permission). */
+export function can(me: Me | null, action: "review" | "manage" | "settings"): boolean {
+  if (!me) return false;
+  if (action === "settings") return me.permissions?.includes("settings") ?? false;
+  return action === "manage" ? me.role === "admin" : me.role === "admin" || me.role === "reviewer";
+}
+
 export function homeFor(me: Me | null): string {
   if (!me) return "/login";
-  return me.role === "admin" ? "/admin" : "/school";
+  return isStaff(me) ? "/admin" : "/school";
 }

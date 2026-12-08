@@ -16,6 +16,9 @@ import AdminOverview from "@/pages/admin/Overview";
 import AdminApprovals from "@/pages/admin/Approvals";
 import AdminSchools from "@/pages/admin/Schools";
 import AdminSchoolDetail from "@/pages/admin/SchoolDetail";
+import AdminUsers from "@/pages/admin/Users";
+import AdminSettings from "@/pages/admin/Settings";
+import { STAFF_ROLES } from "@/lib/types";
 import AdminPlayers from "@/pages/admin/Players";
 
 export default function App() {
@@ -33,7 +36,7 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
       </Route>
 
-      <Route element={<RequireRole role="school" />}>
+      <Route element={<RequireRole roles={["school"]} />}>
         <Route element={<PortalLayout variant="school" />}>
           <Route path="/school" element={<SchoolDashboard />} />
           <Route path="/school/players" element={<SchoolPlayers />} />
@@ -43,13 +46,17 @@ export default function App() {
         </Route>
       </Route>
 
-      <Route element={<RequireRole role="admin" />}>
+      <Route element={<RequireRole roles={STAFF_ROLES} />}>
         <Route element={<PortalLayout variant="admin" />}>
           <Route path="/admin" element={<AdminOverview />} />
           <Route path="/admin/approvals" element={<AdminApprovals />} />
           <Route path="/admin/schools" element={<AdminSchools />} />
           <Route path="/admin/schools/:id" element={<AdminSchoolDetail />} />
           <Route path="/admin/players" element={<AdminPlayers />} />
+          <Route path="/admin/settings" element={<AdminSettings />} />
+          <Route element={<RequireRole roles={["admin"]} />}>
+            <Route path="/admin/users" element={<AdminUsers />} />
+          </Route>
         </Route>
       </Route>
 

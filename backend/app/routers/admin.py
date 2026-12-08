@@ -8,13 +8,15 @@ from openpyxl.styles import Font
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from .. import emailer, models, schemas
+from .. import emailer, models, portal_settings, schemas
 from ..categories import CATEGORIES, age_category, birth_date_range
 from ..options import CLASS_BANDS
 from ..database import get_db
-from ..security import hash_password, require_admin, temporary_password
+from ..security import (
+    hash_password, require_admin, require_permission, require_reviewer, require_staff, temporary_password,
+)
 
-router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_staff)])
 
 
 @router.get("/stats")
@@ -109,7 +111,7 @@ def _notify(db: Session, action: str, send, to: str, *args) -> None:
         raise HTTPException(502, f"Not {action}: the email to {to} couldn't be sent ({e}). Nothing was changed.")
 
 
-@router.post("/schools/{school_id}/approve", response_model=schemas.SchoolOut)
+@router.post("/schools/{school_id}/approve", response_model=schemas.SchoolOut, dependencies=[Depends(require_reviewer)])
 def approve_school(school_id: int, db: Session = Depends(get_db)):
     school = _get_school(db, school_id)
     if not school.code:
@@ -123,7 +125,7 @@ def approve_school(school_id: int, db: Session = Depends(get_db)):
     return school
 
 
-@router.post("/schools/{school_id}/reject", response_model=schemas.SchoolOut)
+@router.post("/schools/{school_id}/reject", response_model=schemas.SchoolOut, dependencies=[Depends(require_reviewer)])
 def reject_school(
     school_id: int, payload: schemas.RejectIn, db: Session = Depends(get_db)
 ):
@@ -137,7 +139,7 @@ def reject_school(
     return school
 
 
-@router.put("/schools/{school_id}", response_model=schemas.SchoolOut)
+@router.put("/schools/{school_id}", response_model=schemas.SchoolOut, dependencies=[Depends(require_reviewer)])
 def edit_school(school_id: int, payload: schemas.SchoolFields, db: Session = Depends(get_db)):
     school = _get_school(db, school_id)
     for k, v in payload.model_dump().items():
@@ -146,7 +148,7 @@ def edit_school(school_id: int, payload: schemas.SchoolFields, db: Session = Dep
     return school
 
 
-@router.post("/schools/{school_id}/reset-password")
+@router.post("/schools/{school_id}/reset-password", dependencies=[Depends(require_admin)])
 def reset_school_password(school_id: int, db: Session = Depends(get_db)):
     """No email flow yet: the admin resets it and reads the new password to the school."""
     school = _get_school(db, school_id)
@@ -154,6 +156,41 @@ def reset_school_password(school_id: int, db: Session = Depends(get_db)):
     school.user.password_hash = hash_password(password)
     db.commit()
     return {"email": school.user.email, "temporary_password": password}
+
+
+# ---------- portal settings ----------
+def _settings_out(db: Session) -> dict:
+    cap = portal_settings.max_players(db)
+    row = db.get(models.AppSetting, portal_settings.MAX_PLAYERS)
+    counts = (
+        select(func.count(models.Student.id).label("n"))
+        .group_by(models.Student.school_id)
+        .subquery()
+    )
+    return {
+        "max_players_per_school": cap,
+        "from_env": row is None,
+        "updated_at": row.updated_at if row else None,
+        "updated_by": row.updated_by.email if row and row.updated_by else None,
+        "schools_at_or_over_cap": db.scalar(select(func.count()).select_from(counts).where(counts.c.n >= cap)) or 0,
+    }
+
+
+@router.get("/settings")
+def get_settings(db: Session = Depends(get_db)):
+    return _settings_out(db)
+
+
+@router.put("/settings")
+def update_settings(
+    payload: schemas.PortalSettingsIn,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(require_permission("settings")),
+):
+    """Lowering the cap never removes players: schools already over it just can't add more."""
+    portal_settings.set_value(db, portal_settings.MAX_PLAYERS, str(payload.max_players_per_school), user)
+    db.commit()
+    return _settings_out(db)
 
 
 # ---------- students ----------

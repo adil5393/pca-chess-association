@@ -6,6 +6,7 @@ import { PlayerPhoto } from "@/components/PlayerPhoto";
 import { ReviewActions } from "@/components/ReviewActions";
 import { Dl, EmptyState, PageSkeleton, Panel, StatusBadge } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { can, useAuth } from "@/lib/auth";
 import { formatDate, formatPhone, seasonLabel } from "@/lib/format";
 import type { SchoolAdminRow, Student } from "@/lib/types";
 import { useMeta } from "@/lib/useMeta";
@@ -13,6 +14,7 @@ import { useMeta } from "@/lib/useMeta";
 export default function AdminSchoolDetail() {
   const { id } = useParams();
   const meta = useMeta();
+  const { me } = useAuth();
   const [data, setData] = useState<{ school: SchoolAdminRow; students: Student[] } | null>(null);
   const [temp, setTemp] = useState<string | null>(null);
 
@@ -65,7 +67,7 @@ export default function AdminSchoolDetail() {
         )}
         <div className="flex flex-wrap items-start justify-between gap-4 border-t border-outline-subtle pt-4">
           <div className="flex-1"><ReviewActions school={s} onDone={load} compact /></div>
-          <button className="btn-secondary px-4 py-2" onClick={resetPassword}>Reset password</button>
+          {can(me, "manage") && <button className="btn-secondary px-4 py-2" onClick={resetPassword}>Reset password</button>}
         </div>
         {temp && (
           <div className="rounded-sm border border-outline bg-surface-container p-4">

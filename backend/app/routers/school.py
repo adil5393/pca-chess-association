@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import models, photos, schemas
+from .. import models, photos, portal_settings, schemas
 from ..config import settings
 from ..database import get_db
 from ..security import require_approved_school, require_school
@@ -69,7 +69,7 @@ def _create_students(db: Session, school: models.School, players: list[schemas.S
     # Lock the school row so two tabs adding at once can't both slip under the cap.
     db.execute(select(models.School.id).where(models.School.id == school.id).with_for_update())
     have = db.scalar(select(func.count(models.Student.id)).where(models.Student.school_id == school.id)) or 0
-    cap = settings.max_players_per_school
+    cap = portal_settings.max_players(db)
     if have + len(players) > cap:
         left = max(cap - have, 0)
         raise HTTPException(

@@ -6,8 +6,16 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
 
-ROLE_ADMIN = "admin"
+ROLE_ADMIN = "admin"        # everything, including managing staff accounts
+ROLE_REVIEWER = "reviewer"  # approve/reject/edit schools, see everything
+ROLE_VIEWER = "viewer"      # read-only: schools, players, export
 ROLE_SCHOOL = "school"
+STAFF_ROLES = (ROLE_ADMIN, ROLE_REVIEWER, ROLE_VIEWER)
+
+# Extra permissions an admin can grant to a reviewer or viewer. Admins have all of them.
+PERMISSIONS = {
+    "settings": "Change portal settings (player cap per school)",
+}
 
 STATUS_PENDING = "pending"
 STATUS_APPROVED = "approved"
@@ -30,8 +38,23 @@ class User(Timestamped, Base):
     password_hash: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(20), default=ROLE_SCHOOL)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Comma-separated keys from PERMISSIONS, e.g. "settings".
+    permissions: Mapped[str] = mapped_column(String(200), default="", server_default="")
 
     school: Mapped["School | None"] = relationship(back_populates="user", uselist=False)
+
+
+class AppSetting(Base):
+    """Portal settings editable from the admin screens. A missing row means: use the .env default."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    updated_by: Mapped["User | None"] = relationship()
 
 
 class PasswordResetToken(Base):

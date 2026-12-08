@@ -1,13 +1,15 @@
 import clsx from "clsx";
-import { LayoutDashboard, Users, UserPlus, Building2, ClipboardCheck, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, UserPlus, Building2, ClipboardCheck, ShieldCheck, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { can, useAuth } from "@/lib/auth";
 import { pad2 } from "@/lib/format";
 import type { AdminStats } from "@/lib/types";
 import { KingIcon } from "./icons";
 import { StatusBadge } from "./ui";
+
+const ROLE_LABEL: Record<string, string> = { admin: "Admin portal", reviewer: "Reviewer access", viewer: "View-only access" };
 
 interface NavItem { to: string; label: string; short: string; icon: LucideIcon; end?: boolean; badge?: number }
 
@@ -31,6 +33,8 @@ export function PortalLayout({ variant }: { variant: "school" | "admin" }) {
         { to: "/admin/approvals", label: "Approvals queue", short: "Approvals", icon: ClipboardCheck, badge: pending },
         { to: "/admin/schools", label: "Schools directory", short: "Schools", icon: Building2 },
         { to: "/admin/players", label: "All players", short: "Players", icon: Users },
+        { to: "/admin/settings", label: "Settings", short: "Settings", icon: SlidersHorizontal },
+        ...(can(me, "manage") ? [{ to: "/admin/users", label: "Staff accounts", short: "Staff", icon: ShieldCheck }] : []),
       ]
     : [
         { to: "/school", label: "Dashboard", short: "Dashboard", icon: LayoutDashboard, end: true },
@@ -56,7 +60,7 @@ export function PortalLayout({ variant }: { variant: "school" | "admin" }) {
           <KingIcon />
           <div className="min-w-0">
             <p className="truncate font-body text-label-lg">{isAdmin ? "PCA Secretariat" : school?.name}</p>
-            <p className="font-mono text-label-sm uppercase opacity-75">{isAdmin ? "Admin portal" : school?.code ?? "Application pending"}</p>
+            <p className="font-mono text-label-sm uppercase opacity-75">{isAdmin ? ROLE_LABEL[me?.role ?? "admin"] : school?.code ?? "Application pending"}</p>
           </div>
         </div>
         {school ? <StatusBadge status={school.status} /> : (
@@ -80,7 +84,7 @@ export function PortalLayout({ variant }: { variant: "school" | "admin" }) {
             <KingIcon />
             <div>
               <span className="block font-headline text-title-md">{isAdmin ? "PCA Secretariat" : "PCA School Portal"}</span>
-              <span className="block font-mono text-label-sm uppercase opacity-70">{isAdmin ? "Admin portal" : "Pratapgarh · UP"}</span>
+              <span className="block font-mono text-label-sm uppercase opacity-70">{isAdmin ? ROLE_LABEL[me?.role ?? "admin"] : "Pratapgarh · UP"}</span>
             </div>
           </Link>
 

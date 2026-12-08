@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .. import emailer, models, schemas
 from ..config import settings
 from ..database import get_db
-from ..security import current_user, hash_password, verify_password
+from ..security import current_user, hash_password, verify_password, user_permissions
 
 RESET_TTL = timedelta(hours=1)
 
@@ -22,6 +22,7 @@ def _me(user: models.User) -> dict:
         "id": user.id,
         "email": user.email,
         "role": user.role,
+        "permissions": user_permissions(user),
         "school": {"id": school.id, "name": school.name, "status": school.status, "code": school.code}
         if school
         else None,

@@ -7,7 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .migrate import run_migrations
-from .routers import admin, auth, files, meta, school
+from .routers import admin, auth, files, meta, school, users
 
 logger = logging.getLogger("pca")
 
@@ -40,5 +40,5 @@ app.add_middleware(
     max_age=60 * 60 * 24 * 7,
 )
 
-for module in (meta, auth, school, admin, files):
+for module in (meta, auth, school, admin, users, files):
     app.include_router(module.router)

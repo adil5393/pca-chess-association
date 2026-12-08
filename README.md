@@ -69,6 +69,15 @@ number.
 computed from date of birth: a player is in U-X if they are under X on 1 January of `SEASON_YEAR`.
 This is the FIDE convention; confirm it with the association.
 
+**Staff accounts.** Admins add association staff from *Staff accounts*; each gets an emailed link (also shown
+to copy) to set their own password. Roles: **Admin** (everything), **Reviewer** (approve, reject and edit
+schools; view and export), **Viewer** (read-only). The *Can change the player cap* permission can be given
+to any reviewer or viewer; admins always have it. Nobody can demote or deactivate themselves, and there is
+always at least one active admin.
+
+**Player cap.** Set on the admin *Settings* page (stored in the `app_settings` table). Until someone saves
+it there, `MAX_PLAYERS_PER_SCHOOL` from `.env` is used.
+
 **Email.** Plain SMTP, configured in `.env` (`SMTP_HOST`, `SMTP_USER`, ...). For Gmail use
 `smtp.gmail.com`, port 587, `starttls` and an App Password. With `SMTP_HOST` empty, emails are printed to
 the backend console instead, which is handy for testing. Emails go out when a school registers, is approved

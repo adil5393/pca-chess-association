@@ -1,10 +1,31 @@
-export type Role = "admin" | "school";
+export type Role = "admin" | "reviewer" | "viewer" | "school";
+export type StaffRole = Exclude<Role, "school">;
+export const STAFF_ROLES: StaffRole[] = ["admin", "reviewer", "viewer"];
+
+export interface StaffUser {
+  id: number;
+  email: string;
+  role: StaffRole;
+  is_active: boolean;
+  created_at: string;
+  password_set: boolean;
+  permissions: string[];
+}
+
+export interface PortalSettings {
+  max_players_per_school: number;
+  from_env: boolean;
+  updated_at: string | null;
+  updated_by: string | null;
+  schools_at_or_over_cap: number;
+}
 export type SchoolStatus = "pending" | "approved" | "rejected";
 
 export interface Me {
   id: number;
   email: string;
   role: Role;
+  permissions: string[];
   school: { id: number; name: string; status: SchoolStatus; code: string | null } | null;
 }
 

@@ -166,6 +166,42 @@ class StudentAdminRow(StudentOut):
     school_block: str | None
 
 
+# ---------- staff accounts ----------
+class StaffUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    email: str
+    role: str
+    is_active: bool
+    created_at: datetime
+    password_set: bool = False
+    permissions: list[str] = []
+
+
+class StaffCreateIn(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    role: str
+    permissions: list[str] = []
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+            raise ValueError("Enter a valid email address")
+        return v
+
+
+class StaffUpdateIn(BaseModel):
+    role: str | None = None
+    is_active: bool | None = None
+    permissions: list[str] | None = None
+
+
+class PortalSettingsIn(BaseModel):
+    max_players_per_school: int = Field(ge=1, le=1000)
+
+
 # ---------- auth ----------
 class LoginIn(BaseModel):
     email: str

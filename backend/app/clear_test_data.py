@@ -1,5 +1,5 @@
-"""Delete test accounts: every non-admin user, with their school, players, player photos and
-reset links. Admin accounts are never touched. For development and testing only.
+"""Delete test accounts: every school user, with their school, players, player photos and
+reset links. Admin and staff accounts are never touched. For development and testing only.
 
     python -m app.clear_test_data                  # all school accounts (asks to confirm)
     python -m app.clear_test_data --email a@b.com  # just one account
@@ -20,12 +20,12 @@ def main() -> None:
     args = parser.parse_args()
 
     with SessionLocal() as db:
-        query = select(models.User).where(models.User.role != models.ROLE_ADMIN)
+        query = select(models.User).where(models.User.role == models.ROLE_SCHOOL)
         if args.email:
             query = query.where(func.lower(models.User.email) == args.email.strip().lower())
         users = db.scalars(query).all()
         if not users:
-            print("Nothing to delete." + (" (Admin accounts are never deleted.)" if args.email else ""))
+            print("Nothing to delete." + (" (Only school accounts can be deleted here.)" if args.email else ""))
             return
 
         students = [s for u in users if u.school for s in u.school.students]

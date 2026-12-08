@@ -1,4 +1,4 @@
-"""Password hashing and the two role guards. Session = signed cookie holding user_id."""
+"""Password hashing and the role guards. Session = signed cookie holding user_id."""
 import secrets
 
 import bcrypt
@@ -31,6 +31,36 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> models.User
         request.session.clear()
         raise HTTPException(401, "Please log in")
     return user
+
+
+def require_staff(user: models.User = Depends(current_user)) -> models.User:
+    """Any association account: admin, reviewer or viewer."""
+    if user.role not in models.STAFF_ROLES:
+        raise HTTPException(403, "Association staff only")
+    return user
+
+
+def require_reviewer(user: models.User = Depends(require_staff)) -> models.User:
+    """Can change school records (approve, reject, edit)."""
+    if user.role not in (models.ROLE_ADMIN, models.ROLE_REVIEWER):
+        raise HTTPException(403, "Your account can view but not change records")
+    return user
+
+
+def user_permissions(user: models.User) -> list[str]:
+    if user.role == models.ROLE_ADMIN:
+        return list(models.PERMISSIONS)
+    if user.role not in models.STAFF_ROLES:
+        return []
+    return [p for p in (user.permissions or "").split(",") if p in models.PERMISSIONS]
+
+
+def require_permission(permission: str):
+    def check(user: models.User = Depends(require_staff)) -> models.User:
+        if permission not in user_permissions(user):
+            raise HTTPException(403, "You don't have permission to do this")
+        return user
+    return check
 
 
 def require_admin(user: models.User = Depends(current_user)) -> models.User:

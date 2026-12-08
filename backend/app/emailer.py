@@ -98,6 +98,19 @@ def school_rejected(to: str, school_name: str, reason: str) -> None:
     )
 
 
+_ROLE_LABELS = {"admin": "Admin", "reviewer": "Reviewer", "viewer": "Viewer"}
+
+
+def staff_invite(to: str, role: str, link: str) -> None:
+    send(
+        to,
+        "Your Pratapgarh Chess Association portal account",
+        f"You've been given a {_ROLE_LABELS.get(role, role)} account on the Pratapgarh Chess Association "
+        f"registration portal.\n\nSet your password here (valid for 3 days):\n{link}\n\n"
+        f"After that, log in at {settings.frontend_url}/login with this email address." + _SIGNATURE,
+    )
+
+
 def password_reset(to: str, link: str) -> None:
     send(
         to,
