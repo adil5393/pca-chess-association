@@ -76,3 +76,28 @@ def test_rolled_back_change_leaves_no_log(client, monkeypatch):
     approved = [e for e in admin.get("/api/admin/activity").json()["items"]
                 if e["action"] == "school.approved" and e["target_id"] == sid]
     assert approved == []
+
+
+def test_only_main_admin_changes_permissions(client):
+    owner = type(client)(client.app)
+    login_admin(owner)
+    assert owner.get("/api/auth/me").json()["is_owner"] is True
+    other, other_user = _staff_with_password(owner, client, "deputy.admin@example.com", "admin")
+    assert other.get("/api/auth/me").json()["is_owner"] is False
+    _, viewer = _staff_with_password(owner, client, "plain.viewer@example.com", "viewer")
+    owner_id = owner.get("/api/auth/me").json()["id"]
+
+    # A second admin can add plain reviewers/viewers and manage their passwords...
+    assert other.post("/api/admin/users", json={"email": "v2@example.com", "role": "viewer", "password": "pass-word-9"}).status_code == 201
+    assert other.put(f"/api/admin/users/{viewer['id']}/password", json={"password": "pass-word-10"}).status_code == 200
+    assert other.put(f"/api/admin/users/{viewer['id']}", json={"is_active": False}).status_code == 200
+    # ...but not change roles or permissions, create admins, or touch admins.
+    assert other.put(f"/api/admin/users/{viewer['id']}", json={"role": "reviewer"}).status_code == 403
+    assert other.put(f"/api/admin/users/{viewer['id']}", json={"permissions": ["settings"]}).status_code == 403
+    assert other.post("/api/admin/users", json={"email": "a2@example.com", "role": "admin", "password": "pass-word-9"}).status_code == 403
+    assert other.post("/api/admin/users", json={"email": "r2@example.com", "role": "reviewer", "permissions": ["settings"], "password": "pass-word-9"}).status_code == 403
+    assert other.put(f"/api/admin/users/{owner_id}", json={"is_active": False}).status_code == 403
+    assert other.put(f"/api/admin/users/{owner_id}/password", json={"password": "hijack-123"}).status_code == 403
+    # The main admin can.
+    assert owner.put(f"/api/admin/users/{viewer['id']}", json={"role": "reviewer", "permissions": ["settings"]}).status_code == 200
+    assert owner.put(f"/api/admin/users/{other_user['id']}", json={"role": "viewer"}).status_code == 200

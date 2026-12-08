@@ -176,6 +176,7 @@ class StaffUserOut(BaseModel):
     created_at: datetime
     password_set: bool = False
     permissions: list[str] = []
+    is_owner: bool = False
 
 
 class StaffCreateIn(BaseModel):

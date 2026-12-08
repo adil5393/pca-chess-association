@@ -24,6 +24,8 @@ const ROLES: Record<StaffRole, { label: string; desc: string }> = {
 
 export default function AdminUsers() {
   const { me } = useAuth();
+  const owner = !!me?.is_owner;
+  const creatable = owner ? STAFF_ROLES : STAFF_ROLES.filter((r) => r !== "admin");
   const [users, setUsers] = useState<StaffUser[] | null>(null);
   const [form, setForm] = useState<{ email: string; role: StaffRole; permissions: string[] }>({ email: "", role: "viewer", permissions: [] });
   const [method, setMethod] = useState<"invite" | "password">("password");
@@ -107,6 +109,12 @@ export default function AdminUsers() {
   return (
     <>
       <PageHeader eyebrow={`${pad2(users?.length)} staff accounts`} title="Staff accounts" />
+      {!owner && (
+        <p className="rounded-sm border border-outline-subtle bg-surface-container p-3 font-body text-body-md text-on-surface-variant">
+          You can add reviewers and viewers and manage their passwords. Roles, permissions and admin accounts can only be
+          changed by the main admin account.
+        </p>
+      )}
 
       <form onSubmit={create} className="card flex flex-col gap-4 p-5 md:p-6">
         <h2 className="font-headline text-headline-md">Add a staff member</h2>
@@ -116,7 +124,7 @@ export default function AdminUsers() {
           </Field>
           <Field label="Role" className="md:w-48">
             <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as StaffRole })}>
-              {STAFF_ROLES.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}
+              {creatable.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}
             </select>
           </Field>
           <button className="btn-primary" disabled={busy}>
@@ -144,7 +152,7 @@ export default function AdminUsers() {
             </div>
           )}
         </div>
-        {form.role !== "admin" && (
+        {owner && form.role !== "admin" && (
           <label className="flex cursor-pointer items-center gap-2.5 font-body text-body-md">
             <input type="checkbox" className="h-4 w-4 accent-primary" checked={form.permissions.includes("settings")}
               onChange={(e) => setForm({ ...form, permissions: e.target.checked ? ["settings"] : [] })} />
@@ -191,11 +199,18 @@ export default function AdminUsers() {
             <tbody>
               {users.map((u) => {
                 const self = u.id === me?.id;
+                // Only the main admin (ADMIN_EMAIL) changes roles/permissions or touches admin accounts.
+                const canEditAccess = owner && !self;
+                const canManage = !self && !u.is_owner && (owner || u.role !== "admin");
                 return (
                   <tr key={u.id} className={u.is_active ? "" : "opacity-60"}>
-                    <td className="font-mono text-mono-md">{u.email}{self && <span className="ml-2 font-body text-label-sm text-on-surface-variant">(you)</span>}</td>
+                    <td className="font-mono text-mono-md">
+                      {u.email}
+                      {self && <span className="ml-2 font-body text-label-sm text-on-surface-variant">(you)</span>}
+                      {u.is_owner && <span className="ml-2 font-mono text-label-sm uppercase text-accent">Main admin</span>}
+                    </td>
                     <td>
-                      {self ? <span className="font-body text-body-md">{ROLES[u.role].label}</span> : (
+                      {!canEditAccess ? <span className="font-body text-body-md">{ROLES[u.role].label}</span> : (
                         <select className="input w-36 py-1.5" value={u.role} onChange={(e) => update(u, { role: e.target.value as StaffRole })} aria-label={`Role for ${u.email}`}>
                           {STAFF_ROLES.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}
                         </select>
@@ -205,7 +220,7 @@ export default function AdminUsers() {
                       <label className="flex items-center gap-2 whitespace-nowrap font-body text-label-lg text-on-surface-variant" title={u.role === "admin" ? "Admins always can" : undefined}>
                         <input type="checkbox" className="h-4 w-4 accent-primary"
                           checked={u.permissions.includes("settings")}
-                          disabled={self || u.role === "admin"}
+                          disabled={!canEditAccess || u.role === "admin"}
                           onChange={(e) => update(u, { permissions: e.target.checked ? ["settings"] : [] })} />
                         Can change
                       </label>
@@ -215,7 +230,7 @@ export default function AdminUsers() {
                     </td>
                     <td className="whitespace-nowrap font-mono text-mono-md text-on-surface-variant">{formatDate(u.created_at)}</td>
                     <td className="whitespace-nowrap text-right">
-                      {!self && (
+                      {canManage && (
                         <span className="inline-flex gap-3">
                           {u.is_active && <button className="link" onClick={() => { setPwFor(u); setNewPw(randomPassword()); }}>Set password</button>}
                           {u.is_active && <button className="link" onClick={() => resend(u)}>{u.password_set ? "Email reset link" : "Resend invite"}</button>}

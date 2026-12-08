@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from . import models
+from .config import settings
 from .database import get_db
 
 
@@ -45,6 +46,11 @@ def require_reviewer(user: models.User = Depends(require_staff)) -> models.User:
     if user.role not in (models.ROLE_ADMIN, models.ROLE_REVIEWER):
         raise HTTPException(403, "Your account can view but not change records")
     return user
+
+
+def is_owner(user: models.User) -> bool:
+    """The account named by ADMIN_EMAIL in .env. Only it can change roles and permissions."""
+    return bool(settings.admin_email) and user.role == models.ROLE_ADMIN and user.email.lower() == settings.admin_email.lower()
 
 
 def user_permissions(user: models.User) -> list[str]:

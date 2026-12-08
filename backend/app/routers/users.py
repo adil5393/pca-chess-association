@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from .. import activity, emailer, models, schemas
 from ..config import settings
 from ..database import get_db
-from ..security import hash_password, require_admin, user_permissions
+from ..security import hash_password, is_owner, require_admin, user_permissions
 
 router = APIRouter(prefix="/api/admin/users", tags=["users"], dependencies=[Depends(require_admin)])
 
@@ -25,8 +25,19 @@ _UNSET = "!invited"  # not a bcrypt hash, so no password can ever match it
 def _out(user: models.User) -> dict:
     return schemas.StaffUserOut(
         id=user.id, email=user.email, role=user.role, is_active=user.is_active, created_at=user.created_at,
-        password_set=not user.password_hash.startswith("!"), permissions=user_permissions(user),
+        password_set=not user.password_hash.startswith("!"), permissions=user_permissions(user), is_owner=is_owner(user),
     ).model_dump()
+
+
+def _owner_only(me: models.User, what: str) -> None:
+    if not is_owner(me):
+        raise HTTPException(403, f"Only the main admin account can {what}")
+
+
+def _not_owner(user: models.User, me: models.User) -> None:
+    """Nobody but the main admin can touch the main admin's account."""
+    if is_owner(user) and user.id != me.id:
+        raise HTTPException(403, "The main admin account can only be changed by itself")
 
 
 def _clean_permissions(perms: list[str]) -> str:
@@ -86,6 +97,8 @@ def create_staff(
     db: Session = Depends(get_db), me: models.User = Depends(require_admin),
 ):
     _check_role(payload.role)
+    if payload.role == models.ROLE_ADMIN or payload.permissions:
+        _owner_only(me, "create admins or grant extra permissions")
     if db.scalar(select(models.User.id).where(func.lower(models.User.email) == payload.email)):
         raise HTTPException(409, "An account with this email already exists")
     user = models.User(
@@ -110,6 +123,9 @@ def resend_invite(
 ):
     """Sends a new set-password link. Also works as a password reset for staff."""
     user = _staff(db, user_id)
+    _not_owner(user, me)
+    if user.role == models.ROLE_ADMIN:
+        _owner_only(me, "reset another admin's password")
     if not user.is_active:
         raise HTTPException(400, "Reactivate this account first")
     activity.record(db, request, me, "staff.invite_sent", f"{me.email} sent a set-password link to {user.email}", ("user", user.id))
@@ -125,8 +141,11 @@ def set_staff_password(
 ):
     """For when email isn't an option: the admin sets the password and shares it directly."""
     user = _staff(db, user_id)
+    _not_owner(user, me)
     if user.id == me.id:
         raise HTTPException(400, "Change your own password from your account instead")
+    if user.role == models.ROLE_ADMIN:
+        _owner_only(me, "reset another admin's password")
     user.password_hash = hash_password(payload.password)
     activity.record(db, request, me, "staff.password_set", f"{me.email} set a new password for {user.email}", ("user", user.id))
     db.commit()
@@ -144,6 +163,11 @@ def update_staff(
     user = _staff(db, user_id)
     if user.id == me.id:
         raise HTTPException(400, "You can't change your own role or deactivate yourself")
+    _not_owner(user, me)
+    if (payload.role is not None and payload.role != user.role) or payload.permissions is not None:
+        _owner_only(me, "change roles or permissions")
+    if user.role == models.ROLE_ADMIN and payload.is_active is False:
+        _owner_only(me, "deactivate an admin")
     before = {"role": user.role, "is_active": user.is_active, "permissions": user_permissions(user)}
     if payload.role is not None:
         _check_role(payload.role)

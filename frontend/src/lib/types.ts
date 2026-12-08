@@ -10,6 +10,7 @@ export interface StaffUser {
   created_at: string;
   password_set: boolean;
   permissions: string[];
+  is_owner: boolean;
 }
 
 export interface PortalSettings {
@@ -26,6 +27,7 @@ export interface Me {
   email: string;
   role: Role;
   permissions: string[];
+  is_owner?: boolean;
   school: { id: number; name: string; status: SchoolStatus; code: string | null } | null;
 }
 

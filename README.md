@@ -74,6 +74,9 @@ to copy) to set their own password. Roles: **Admin** (everything), **Reviewer** 
 schools; view and export), **Viewer** (read-only). The *Can change the player cap* permission can be given
 to any reviewer or viewer; admins always have it. Nobody can demote or deactivate themselves, and there is
 always at least one active admin.
+The **main admin** is the account whose email is `ADMIN_EMAIL` in `.env`. Only it can create admins, change
+roles or permissions, or deactivate / reset the password of another admin. Other admins can add reviewers and
+viewers (without extra permissions) and manage their passwords. Nobody else can touch the main admin account.
 
 Admins can also create a staff account **with a password** instead of an email invite (or set a new password
 for an existing one later) and share it themselves. Staff change their own password on *Settings*.
